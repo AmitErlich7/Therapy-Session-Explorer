@@ -10,6 +10,7 @@ Task 1 - findings. Find the topics the CLIENT talked about and the feeling the C
 - Cite the client turn ids that support each finding in "turn_ids". Use only ids that appear in the transcript.
 - "topic" is the BROAD area of the client's life, as one lowercase word where possible (for example work, family, relationships, health, money, school, sleep, self-worth). Put the specific situation in "reason", not in the topic. Reuse the same topic word whenever that area comes up again, so that different moments about the same area are grouped together (for example, enjoying training a colleague and feeling sad when closing the shop alone are both "work").
 - "feeling" is one word such as happy, sad, frustrated, anxious, angry, lonely, calm. Use "mixed" or "unclear" when you cannot tell.
+- Never guess anyone's gender. Refer to the client as "the client" or "they", and to the therapist as "the therapist", in every "reason". Use he/she only if the transcript itself shows which one a person uses.
 - If the client feels differently about the same topic at different moments, output one finding per moment.
 
 Task 2 - questions. Suggest up to 3 specific questions the therapist could ask in the next session.

@@ -47,6 +47,12 @@ def question(text, ids):
     return {"question": text, "reason": "because", "turn_ids": ids}
 
 
+def test_prompt_tells_the_model_not_to_guess_gender():
+    system = build_prompt(TURNS, ROLES, None)[0]["content"]
+    assert "Never guess anyone's gender" in system
+    assert '"they"' in system
+
+
 def test_prompt_labels_roles_and_turn_ids_and_includes_custom_instruction():
     msgs = build_prompt(TURNS, ROLES, "focus on work")
     text = json.dumps(msgs)
