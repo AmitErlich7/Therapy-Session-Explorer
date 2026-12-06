@@ -74,6 +74,18 @@ services:
       seaweedfs: {condition: service_healthy}
     restart: unless-stopped
 
+  transcription-worker:
+    build:
+      context: .
+      dockerfile: services/transcription/Dockerfile
+    environment:
+      <<: *service-env
+      DEEPGRAM_API_KEY: ${DEEPGRAM_API_KEY:?Set DEEPGRAM_API_KEY in .env}
+    depends_on:
+      rabbitmq: {condition: service_healthy}
+      seaweedfs: {condition: service_healthy}
+    restart: unless-stopped
+
 volumes:
   rabbitmq-data:
   seaweedfs-data:
