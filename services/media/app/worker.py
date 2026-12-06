@@ -6,6 +6,7 @@ from pathlib import Path
 
 from therapy_common.messaging import JobMessage, RabbitPublisher, make_event, run_consumer
 from therapy_common.storage import Storage
+from therapy_common.tracing import init_tracing, inject_headers, start_span
 
 from .media import MediaError, cut_excerpt, extract_audio, probe_duration
 
@@ -15,6 +16,10 @@ TOLERANCE = 1.0  # seconds of slack when comparing media length to the excerpt
 
 def make_handler(storage, publisher, workdir=None):
     def handle(msg: JobMessage) -> None:
+        with start_span("media.process", msg.job_id, msg.trace_headers, **{"media.kind": msg.settings["media_kind"]}):
+            _process(msg)
+
+    def _process(msg: JobMessage) -> None:
         job = msg.job_id
         s = msg.settings
         owner, start, duration = s["owner"], float(s["excerpt_start"]), float(s["duration"])
@@ -42,7 +47,7 @@ def make_handler(storage, publisher, workdir=None):
             storage.put(clip_key, clip.read_bytes())
             storage.put(audio_key, audio.read_bytes())
         keys = {"media_key": clip_key, "audio_key": audio_key}
-        publisher.publish("transcribe.jobs", JobMessage(job, "transcription", keys, s, msg.trace_headers))
+        publisher.publish("transcribe.jobs", JobMessage(job, "transcription", keys, s, inject_headers()))
         publisher.publish("job.events", make_event(job, "media", "finished", storage=keys))
 
     return handle
@@ -59,6 +64,7 @@ def make_error_handler(publisher):
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO)
+    init_tracing("media-worker")
     url = os.environ["RABBITMQ_URL"]
     storage = Storage(os.environ["S3_ENDPOINT"], os.getenv("S3_BUCKET", "therapy"))
     storage.ensure_bucket()

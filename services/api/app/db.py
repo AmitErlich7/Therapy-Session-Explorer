@@ -8,11 +8,11 @@ COLUMNS = [
     "media_kind", "stage", "status", "reason", "roles", "prompt", "transcript_key",
     "media_key", "audio_key", "result_key", "created_at", "updated_at",
     "analysis_queued_at", "analysis_started_at",
-    "transcription_cache", "analysis_cache", "deepgram_calls", "llm_calls",
+    "transcription_cache", "analysis_cache", "deepgram_calls", "llm_calls", "trace_context",
 ]
 # Columns added after the first version; existing databases get them on start-up.
 ADDED_COLUMNS = {"transcription_cache": "TEXT", "analysis_cache": "TEXT",
-                 "deepgram_calls": "INTEGER", "llm_calls": "INTEGER"}
+                 "deepgram_calls": "INTEGER", "llm_calls": "INTEGER", "trace_context": "TEXT"}
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS jobs (
@@ -24,7 +24,7 @@ CREATE TABLE IF NOT EXISTS jobs (
     transcript_key TEXT, media_key TEXT, audio_key TEXT, result_key TEXT,
     created_at REAL NOT NULL, updated_at REAL NOT NULL,
     analysis_queued_at REAL, analysis_started_at REAL,
-    transcription_cache TEXT, analysis_cache TEXT, deepgram_calls INTEGER, llm_calls INTEGER
+    transcription_cache TEXT, analysis_cache TEXT, deepgram_calls INTEGER, llm_calls INTEGER, trace_context TEXT
 );
 CREATE INDEX IF NOT EXISTS jobs_owner ON jobs(owner);
 """

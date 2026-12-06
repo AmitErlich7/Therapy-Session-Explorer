@@ -13,6 +13,7 @@ from pydantic import ValidationError
 from therapy_common.cache import content_hash
 from therapy_common.messaging import JobMessage
 from therapy_common.timeutil import youtube_link
+from therapy_common.tracing import inject_headers, start_span
 
 from .auth import resolve_owner
 from .db import Database
@@ -77,16 +78,18 @@ def create_app(settings: Settings, db: Database, storage, publisher) -> FastAPI:
     def queue_analysis(job: dict, roles: dict, prompt: str | None) -> None:
         """Mark analysis as waiting, then queue it. The queue holds it if the worker is offline."""
         now = time.time()
-        db.update_job(job["job_id"], roles=json.dumps(roles), prompt=prompt, stage="analysis",
-                      status="waiting", reason=None, analysis_queued_at=now, analysis_started_at=None)
-        msg = JobMessage(job["job_id"], "analysis", {"transcript_key": job["transcript_key"]},
-                         {"owner": job["owner"], "roles": roles, "prompt": prompt, "queued_at": now})
-        try:
-            publisher.publish("analysis.jobs", msg)
-        except Exception as exc:  # noqa: BLE001
-            log.error("could not queue analysis for %s: %s", job["job_id"], type(exc).__name__)
-            db.update_job(job["job_id"], stage="role_confirmation", status="waiting")
-            raise HTTPException(503, "Queue unavailable, try again shortly") from exc
+        with start_span("api.queue_analysis", job["job_id"], **{"analysis.queued_at": now}):
+            db.update_job(job["job_id"], roles=json.dumps(roles), prompt=prompt, stage="analysis",
+                          status="waiting", reason=None, analysis_queued_at=now, analysis_started_at=None)
+            msg = JobMessage(job["job_id"], "analysis", {"transcript_key": job["transcript_key"]},
+                             {"owner": job["owner"], "roles": roles, "prompt": prompt, "queued_at": now},
+                             inject_headers())
+            try:
+                publisher.publish("analysis.jobs", msg)
+            except Exception as exc:  # noqa: BLE001
+                log.error("could not queue analysis for %s: %s", job["job_id"], type(exc).__name__)
+                db.update_job(job["job_id"], stage="role_confirmation", status="waiting")
+                raise HTTPException(503, "Queue unavailable, try again shortly") from exc
 
     def create_one(owner: str, index: int, raw: dict, files: dict[str, bytes]) -> dict:
         title = raw.get("title") if isinstance(raw, dict) else None
@@ -96,9 +99,14 @@ def create_app(settings: Settings, db: Database, storage, publisher) -> FastAPI:
             msg = "; ".join(f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in exc.errors())
             return {"index": index, "title": title, "error": msg}
         job_id = uuid.uuid4().hex
+        with start_span("api.submit_session", job_id, source=item.source):
+            return _create_validated(owner, index, item, job_id, files)
+
+    def _create_validated(owner, index, item, job_id, files):
+        trace = inject_headers()  # saved with the job so a later roles request joins this trace
         base = dict(job_id=job_id, owner=owner, title=item.title, youtube_url=item.youtube_url,
                     excerpt_start=item.excerpt_start, duration=item.duration, source=item.source,
-                    media_kind=item.media_kind)
+                    media_kind=item.media_kind, trace_context=json.dumps(trace))
         if item.source == "media":
             field_name = f"file_{index}"
             if field_name not in files:
@@ -113,7 +121,7 @@ def create_app(settings: Settings, db: Database, storage, publisher) -> FastAPI:
                              {"owner": owner, "media_kind": item.media_kind,
                               "excerpt_start": item.excerpt_start, "duration": item.duration,
                               "roles": item.roles, "prompt": item.prompt,
-                              "content_hash": content_hash(files[field_name])})
+                              "content_hash": content_hash(files[field_name])}, trace)
             queue = "media.jobs"
         else:
             key = f"{owner}/{job_id}/transcript.json"
@@ -189,7 +197,10 @@ def create_app(settings: Settings, db: Database, storage, publisher) -> FastAPI:
             check_roles(body.roles, {t["speaker"] for t in turns})
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from None
-        queue_analysis(job, body.roles, body.prompt)
+        # This is a new request, so link its work to the trace the job started in.
+        original_trace = json.loads(job["trace_context"] or "{}")
+        with start_span("api.confirm_roles", job_id, original_trace):
+            queue_analysis(job, body.roles, body.prompt)
         return job_view(db.get_job(job_id))
 
     @app.get("/sessions/{job_id}/result")

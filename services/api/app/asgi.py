@@ -6,6 +6,7 @@ import os
 
 from therapy_common.messaging import RabbitPublisher
 from therapy_common.storage import Storage
+from therapy_common.tracing import init_tracing
 
 from .auth import parse_api_keys
 from .db import Database
@@ -13,6 +14,7 @@ from .main import Settings, create_app
 
 
 def build():
+    init_tracing("api")
     rabbit_url = os.environ["RABBITMQ_URL"]
     settings = Settings(
         api_keys=parse_api_keys(os.environ["API_KEYS"]),
