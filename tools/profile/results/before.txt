@@ -1,0 +1,21 @@
+label: before
+quotes processed: 3000
+best wall time over 20 runs: 17.11 ms
+cProfile total time: 95.48 ms
+
+         366043 function calls (342039 primitive calls) in 0.095 seconds
+
+   Ordered by: cumulative time
+   List reduced from 42 to 8 due to restriction <8>
+
+   ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+  24005/1    0.012    0.000    0.095    0.095 C:\Users\amitb\advanced-systems\Asssingment2\Therapy-Session-Explorer\services\api\app\main.py:33(add_links)
+     3000    0.006    0.000    0.079    0.000 C:\Users\amitb\advanced-systems\Asssingment2\Therapy-Session-Explorer\common\therapy_common\timeutil.py:13(youtube_link)
+     3000    0.008    0.000    0.039    0.000 C:\Users\amitb\.pyenv\pyenv-win\versions\3.12.10\Lib\urllib\parse.py:978(urlencode)
+    12000    0.004    0.000    0.028    0.000 C:\Users\amitb\.pyenv\pyenv-win\versions\3.12.10\Lib\urllib\parse.py:929(quote_plus)
+    12000    0.006    0.000    0.024    0.000 C:\Users\amitb\.pyenv\pyenv-win\versions\3.12.10\Lib\urllib\parse.py:875(quote)
+    12000    0.009    0.000    0.016    0.000 C:\Users\amitb\.pyenv\pyenv-win\versions\3.12.10\Lib\urllib\parse.py:951(quote_from_bytes)
+     3000    0.005    0.000    0.013    0.000 C:\Users\amitb\.pyenv\pyenv-win\versions\3.12.10\Lib\urllib\parse.py:757(parse_qsl)
+     3000    0.002    0.000    0.010    0.000 C:\Users\amitb\.pyenv\pyenv-win\versions\3.12.10\Lib\urllib\parse.py:525(urlunparse)
+
+

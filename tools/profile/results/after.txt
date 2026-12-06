@@ -1,0 +1,21 @@
+label: after
+quotes processed: 3000
+best wall time over 20 runs: 2.24 ms
+cProfile total time: 12.75 ms
+
+         75143 function calls (51139 primitive calls) in 0.013 seconds
+
+   Ordered by: cumulative time
+   List reduced from 44 to 8 due to restriction <8>
+
+   ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+        1    0.000    0.000    0.013    0.013 C:\Users\amitb\advanced-systems\Asssingment2\Therapy-Session-Explorer\services\api\app\main.py:33(add_links)
+  24005/1    0.009    0.000    0.013    0.013 C:\Users\amitb\advanced-systems\Asssingment2\Therapy-Session-Explorer\services\api\app\main.py:39(_add_links)
+    42044    0.003    0.000    0.003    0.000 {built-in method builtins.isinstance}
+     3000    0.001    0.000    0.001    0.000 C:\Users\amitb\advanced-systems\Asssingment2\Therapy-Session-Explorer\common\therapy_common\timeutil.py:27(at)
+     6002    0.001    0.000    0.001    0.000 {method 'values' of 'dict' objects}
+        1    0.000    0.000    0.000    0.000 C:\Users\amitb\advanced-systems\Asssingment2\Therapy-Session-Explorer\common\therapy_common\timeutil.py:19(__init__)
+        1    0.000    0.000    0.000    0.000 C:\Users\amitb\.pyenv\pyenv-win\versions\3.12.10\Lib\urllib\parse.py:374(urlparse)
+        1    0.000    0.000    0.000    0.000 C:\Users\amitb\.pyenv\pyenv-win\versions\3.12.10\Lib\urllib\parse.py:469(urlsplit)
+
+
