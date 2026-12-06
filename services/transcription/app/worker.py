@@ -1,0 +1,51 @@
+"""Transcription worker: audio -> speaker turns, then wait for the owner to confirm roles."""
+import json
+import logging
+import os
+from dataclasses import asdict
+
+from therapy_common.messaging import JobMessage, RabbitPublisher, make_event, run_consumer
+from therapy_common.storage import Storage
+
+from .deepgram_client import DeepgramClient, TranscriptionError, turns_from_deepgram
+
+log = logging.getLogger(__name__)
+
+
+def make_handler(storage, publisher, transcribe):
+    """`transcribe(audio_bytes) -> deepgram payload`; injected so tests need no network."""
+
+    def handle(msg: JobMessage) -> None:
+        job, owner = msg.job_id, msg.settings["owner"]
+        publisher.publish("job.events", make_event(job, "transcription", "running"))
+        turns = turns_from_deepgram(transcribe(storage.get(msg.storage["audio_key"])))
+        key = f"{owner}/{job}/transcript.json"
+        storage.put(key, json.dumps([asdict(t) for t in turns]).encode())
+        # Analysis is queued by the API once the owner confirms who is client and therapist.
+        publisher.publish("job.events", make_event(job, "role_confirmation", "waiting",
+                                                   storage={"transcript_key": key}))
+
+    return handle
+
+
+def make_error_handler(publisher):
+    def on_error(msg: JobMessage, exc: Exception) -> None:
+        reason = str(exc) if isinstance(exc, TranscriptionError) else f"Transcription failed ({type(exc).__name__})"
+        log.error("transcription job %s failed: %s", msg.job_id, reason)
+        publisher.publish("job.events", make_event(msg.job_id, "transcription", "failed", reason=reason))
+
+    return on_error
+
+
+def main() -> None:
+    logging.basicConfig(level=logging.INFO)
+    url = os.environ["RABBITMQ_URL"]
+    storage = Storage(os.environ["S3_ENDPOINT"], os.getenv("S3_BUCKET", "therapy"))
+    storage.ensure_bucket()
+    publisher = RabbitPublisher(url)
+    client = DeepgramClient(os.getenv("DEEPGRAM_API_KEY", ""), os.getenv("DEEPGRAM_MODEL", "nova-3"))
+    run_consumer(url, "transcribe.jobs", make_handler(storage, publisher, client), make_error_handler(publisher))
+
+
+if __name__ == "__main__":
+    main()
