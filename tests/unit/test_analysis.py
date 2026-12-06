@@ -122,6 +122,7 @@ class FakeStorage:
     def __init__(self): self.files = {}
     def put(self, key, data): self.files[key] = data
     def get(self, key): return self.files[key]
+    def exists(self, key): return key in self.files
 
 
 class FakePublisher:
@@ -149,3 +150,39 @@ def test_error_handler_reports_reason_without_internals():
     make_error_handler(pub)(JobMessage("j1", "analysis"), KeyError("sk-secret"))
     first, second = (m.settings for _, m in pub.sent)
     assert first["reason"] == "OpenRouter rejected the API key" and "sk-secret" not in second["reason"]
+
+
+def run_analysis(storage, pub, chat, job, owner="alice", roles=ROLES, prompt=None):
+    key = f"{owner}/{job}/transcript.json"
+    storage.put(key, json.dumps([t.__dict__ for t in TURNS]).encode())
+    msg = JobMessage(job, "analysis", {"transcript_key": key}, {"owner": owner, "roles": roles, "prompt": prompt})
+    make_handler(storage, pub, chat, max_calls=3, model="test-model")(msg)
+    return pub.sent[-1][1], json.loads(storage.files[f"{owner}/{job}/result.json"])
+
+
+def test_same_transcript_roles_and_prompt_reuse_the_analysis_with_no_model_call():
+    storage, pub = FakeStorage(), FakePublisher()
+    chat = fake_chat(reply(findings=[finding("work", "happy", ["t2"])]))
+    first_event, first = run_analysis(storage, pub, chat, "j1")
+    second_event, second = run_analysis(storage, pub, chat, "j2")
+    assert len(chat.calls) == 1
+    assert (first_event.settings["analysis_cache"], first_event.settings["llm_calls"]) == ("miss", 1)
+    assert (second_event.settings["analysis_cache"], second_event.settings["llm_calls"]) == ("hit", 0)
+    assert second["topics"] == first["topics"] and second["llm_calls"] == 0 and second["cache"] == "hit"
+
+
+def test_changing_only_the_prompt_or_the_roles_runs_the_analysis_again():
+    storage, pub = FakeStorage(), FakePublisher()
+    chat = fake_chat(reply(), reply(), reply())
+    run_analysis(storage, pub, chat, "j1")
+    run_analysis(storage, pub, chat, "j2", prompt="focus on work")
+    run_analysis(storage, pub, chat, "j3", roles={"speaker_0": "client", "speaker_1": "therapist"})
+    assert len(chat.calls) == 3
+
+
+def test_another_owner_with_identical_transcript_does_not_get_cached_analysis():
+    storage, pub = FakeStorage(), FakePublisher()
+    chat = fake_chat(reply(), reply())
+    run_analysis(storage, pub, chat, "j1", owner="alice")
+    run_analysis(storage, pub, chat, "j2", owner="bob")
+    assert len(chat.calls) == 2

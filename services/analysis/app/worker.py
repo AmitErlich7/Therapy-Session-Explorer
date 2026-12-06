@@ -1,17 +1,22 @@
 """Analysis worker: transcript + roles -> verified findings and follow-up questions."""
+import hashlib
 import json
 import logging
 import os
 import time
 
+from therapy_common.cache import analysis_cache_key, cache_get, content_hash
 from therapy_common.messaging import JobMessage, RabbitPublisher, make_event, run_consumer
 from therapy_common.models import Turn
 from therapy_common.storage import Storage
 
 from .analysis import analyse
 from .llm import LLMError, OpenRouterClient
+from .prompt import SYSTEM
 
 log = logging.getLogger(__name__)
+# Changing the built-in prompt changes this, so old cached analyses are not reused.
+PROMPT_VERSION = hashlib.sha256(SYSTEM.encode()).hexdigest()[:12]
 
 
 def make_handler(storage, publisher, chat, max_calls: int, model: str, clock=time.time):
@@ -19,12 +24,23 @@ def make_handler(storage, publisher, chat, max_calls: int, model: str, clock=tim
         job, s = msg.job_id, msg.settings
         publisher.publish("job.events", make_event(job, "analysis", "running",
                                                    started_at=clock(), queued_at=s.get("queued_at")))
-        turns = [Turn(**t) for t in json.loads(storage.get(msg.storage["transcript_key"]))]
-        result = analyse(turns, s["roles"], s.get("prompt"), chat, max_calls)
-        result["model"] = model
+        transcript = storage.get(msg.storage["transcript_key"])
+        cache_key = analysis_cache_key(s["owner"], content_hash(transcript), s["roles"], s.get("prompt"),
+                                       model, PROMPT_VERSION)
+        cached = cache_get(storage, cache_key)
+        if cached is not None:
+            result = json.loads(cached)
+            # Nothing was sent to the model for this job, so report no calls or tokens.
+            result.update(cache="hit", llm_calls=0, usage={"prompt_tokens": 0, "completion_tokens": 0})
+        else:
+            turns = [Turn(**t) for t in json.loads(transcript)]
+            result = analyse(turns, s["roles"], s.get("prompt"), chat, max_calls)
+            result.update(model=model, cache="miss")
+            storage.put(cache_key, json.dumps(result).encode())
         key = f"{s['owner']}/{job}/result.json"
         storage.put(key, json.dumps(result).encode())
-        publisher.publish("job.events", make_event(job, "analysis", "finished", storage={"result_key": key}))
+        publisher.publish("job.events", make_event(job, "analysis", "finished", storage={"result_key": key},
+                                                   analysis_cache=result["cache"], llm_calls=result["llm_calls"]))
 
     return handle
 
