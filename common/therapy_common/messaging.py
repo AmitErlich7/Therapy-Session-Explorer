@@ -82,3 +82,41 @@ def consume(
 
     channel.basic_consume(queue=queue, on_message_callback=callback)
     channel.start_consuming()
+
+
+def make_event(job_id: str, stage: str, status: str, reason: str | None = None,
+               storage: dict | None = None, **extra) -> JobMessage:
+    """Progress report a worker sends on job.events. The API turns it into job state."""
+    settings = {"status": status, **extra}
+    if reason is not None:
+        settings["reason"] = reason
+    return JobMessage(job_id, stage, storage or {}, settings)
+
+
+class RabbitPublisher:
+    """Opens a short-lived connection per publish, so a broker restart never leaves us stuck."""
+
+    def __init__(self, url: str):
+        self.url = url
+
+    def publish(self, queue: str, msg: JobMessage) -> None:
+        conn = connect(self.url, retries=3, delay=1)
+        try:
+            channel = conn.channel()
+            declare_queues(channel)
+            publish(channel, queue, msg)
+        finally:
+            conn.close()
+
+
+def run_consumer(url: str, queue: str, handler, on_error=None) -> None:
+    """Consume forever; reconnect if the broker restarts."""
+    while True:
+        try:
+            conn = connect(url)
+            channel = conn.channel()
+            declare_queues(channel)
+            consume(channel, queue, handler, on_error=on_error)
+        except Exception as exc:  # noqa: BLE001 - keep the worker alive
+            log.error("consumer for %s restarting: %s", queue, type(exc).__name__)
+            time.sleep(3)

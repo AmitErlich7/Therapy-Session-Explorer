@@ -4,28 +4,12 @@ Run with: uvicorn services.api.app.asgi:build --factory --host 0.0.0.0 --port 80
 """
 import os
 
-from therapy_common.messaging import connect, declare_queues, publish
+from therapy_common.messaging import RabbitPublisher
 from therapy_common.storage import Storage
 
 from .auth import parse_api_keys
 from .db import Database
 from .main import Settings, create_app
-
-
-class RabbitPublisher:
-    """Opens a short-lived connection per publish, so a broker restart never leaves us stuck."""
-
-    def __init__(self, url: str):
-        self.url = url
-
-    def publish(self, queue: str, msg) -> None:
-        conn = connect(self.url, retries=3, delay=1)
-        try:
-            channel = conn.channel()
-            declare_queues(channel)
-            publish(channel, queue, msg)
-        finally:
-            conn.close()
 
 
 def build():
