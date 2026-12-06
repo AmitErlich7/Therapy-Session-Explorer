@@ -1,0 +1,401 @@
+{
+  "info": {
+    "name": "Therapy Session Explorer",
+    "description": "Start the stack with `docker compose up --build -d`, then set the collection variables: baseUrl (default http://localhost:8000), apiKey (a key from API_KEYS in .env), jobId (from the submit response).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8000"
+    },
+    {
+      "key": "apiKey",
+      "value": "ka"
+    },
+    {
+      "key": "jobId",
+      "value": "PASTE_JOB_ID_HERE"
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Submit",
+      "item": [
+        {
+          "name": "Submit local media file (full video, API cuts the excerpt)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/sessions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "sessions"
+              ]
+            },
+            "description": "Multipart: 'items' is a JSON list; attach the video as file_0 (file_N matches item N). Pick the file in the body tab: for a pre-cut excerpt use media_kind 'clip' instead.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "items",
+                  "type": "text",
+                  "value": "[{\"title\": \"CBT first session (Dr Judith Johnson)\", \"youtube_url\": \"https://www.youtube.com/watch?v=7LD8iC4NqXM\", \"excerpt_start\": \"2:12\", \"duration\": 206, \"source\": \"media\", \"media_kind\": \"full_video\"}]"
+                },
+                {
+                  "key": "file_0",
+                  "type": "file",
+                  "src": "videos/session-1.mp4"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Submit transcript only (no media, roles given up front)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/sessions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "sessions"
+              ]
+            },
+            "description": "Skips media and transcription; analysis starts straight away because roles are included.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    {\n      \"title\": \"Tiny example\",\n      \"youtube_url\": \"https://www.youtube.com/watch?v=7LD8iC4NqXM\",\n      \"excerpt_start\": 132,\n      \"duration\": 20,\n      \"source\": \"transcript\",\n      \"turns\": [\n        {\n          \"id\": \"t1\",\n          \"speaker\": \"A\",\n          \"text\": \"How has work been?\",\n          \"start\": 0,\n          \"end\": 3\n        },\n        {\n          \"id\": \"t2\",\n          \"speaker\": \"B\",\n          \"text\": \"Stressful. I keep worrying I will get fired.\",\n          \"start\": 3,\n          \"end\": 9\n        }\n      ],\n      \"roles\": {\n        \"A\": \"therapist\",\n        \"B\": \"client\"\n      }\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Follow the job",
+      "item": [
+        {
+          "name": "List my sessions",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/sessions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "sessions"
+              ]
+            },
+            "description": "Only the caller's own sessions."
+          }
+        },
+        {
+          "name": "Job status",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/jobs/{{jobId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "jobs",
+                "{{jobId}}"
+              ]
+            },
+            "description": "stage, status, cache hit/miss, number of Deepgram/LLM calls."
+          }
+        },
+        {
+          "name": "Transcript with speakers",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/sessions/{{jobId}}/transcript",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "sessions",
+                "{{jobId}}",
+                "transcript"
+              ]
+            },
+            "description": "Available once transcription finished; each turn has a YouTube link."
+          }
+        },
+        {
+          "name": "Confirm roles (starts analysis)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/sessions/{{jobId}}/roles",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "sessions",
+                "{{jobId}}",
+                "roles"
+              ]
+            },
+            "description": "Change speaker names to those in the transcript. Add a 'prompt' to change the analysis (reuses the transcript).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"roles\": {\n    \"speaker_0\": \"therapist\",\n    \"speaker_1\": \"client\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Results",
+      "item": [
+        {
+          "name": "Result: topics, feelings, questions",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/sessions/{{jobId}}/result",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "sessions",
+                "{{jobId}}",
+                "result"
+              ]
+            },
+            "description": "Every finding has client quotes with timestamped links."
+          }
+        },
+        {
+          "name": "Feeling timeline",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/sessions/{{jobId}}/timeline",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "sessions",
+                "{{jobId}}",
+                "timeline"
+              ]
+            },
+            "description": "Own feature: feelings in time order, shifts marked."
+          }
+        },
+        {
+          "name": "Search a topic across my sessions",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/topics?q=work",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "topics"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "work"
+                }
+              ]
+            },
+            "description": "Examples of a topic across the caller's sessions."
+          }
+        },
+        {
+          "name": "Private clip link (expires in 300 s)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/sessions/{{jobId}}/clip-link",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "sessions",
+                "{{jobId}}",
+                "clip-link"
+              ]
+            },
+            "description": "Only for sessions submitted as media."
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Errors to try",
+      "item": [
+        {
+          "name": "No API key (401)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/sessions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "sessions"
+              ]
+            },
+            "description": "Expect 401."
+          }
+        },
+        {
+          "name": "Another user's session (403)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "kb"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/jobs/{{jobId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "jobs",
+                "{{jobId}}"
+              ]
+            },
+            "description": "Set apiKey to the other user's key (for example kb) to get 403."
+          }
+        },
+        {
+          "name": "Unknown job (404)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{apiKey}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/jobs/does-not-exist",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "jobs",
+                "does-not-exist"
+              ]
+            },
+            "description": "Expect 404."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Health",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/health",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "health"
+          ]
+        },
+        "description": "No key needed."
+      }
+    }
+  ]
+}
