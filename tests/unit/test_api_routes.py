@@ -168,3 +168,11 @@ def test_clip_link_for_media_session_only(env):
 def test_health_needs_no_key(env):
     client, *_ = env
     assert client.get("/health").json() == {"ok": True}
+
+
+def test_media_item_with_roles_is_rejected_with_explanation(env):
+    client, *_ = env
+    media = {"title": "M", "youtube_url": "https://youtu.be/x", "excerpt_start": 0, "duration": 30,
+             "source": "media", "media_kind": "clip", "roles": ROLES}
+    res = submit(client, [media], files={"file_0": ("c.mp4", b"v")}).json()["results"][0]
+    assert "job_id" not in res and "after transcription" in res["error"]

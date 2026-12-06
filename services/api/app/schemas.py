@@ -56,6 +56,9 @@ class ItemIn(BaseModel):
             raise ValueError("duration must be positive")
         if self.source == "media" and self.media_kind is None:
             raise ValueError("media items need media_kind: 'full_video' or 'clip'")
+        if self.source == "media" and self.roles:
+            raise ValueError("roles for media items are confirmed after transcription, "
+                             "using POST /sessions/{id}/roles")
         if self.source == "transcript":
             if not self.turns:
                 raise ValueError("transcript items need a non-empty 'turns' list")
