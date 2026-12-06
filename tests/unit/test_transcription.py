@@ -17,11 +17,15 @@ class FakeStorage:
     def __init__(self): self.files = {}
     def put(self, key, data): self.files[key] = data
     def get(self, key): return self.files[key]
+    def exists(self, key): return key in self.files
 
 
 class FakePublisher:
     def __init__(self): self.sent = []
     def publish(self, queue, msg): self.sent.append((queue, msg))
+
+
+SETTINGS = {"owner": "alice", "content_hash": "m1", "media_kind": "clip", "excerpt_start": 0, "duration": 30}
 
 
 def test_turns_have_ordered_unique_ids_and_speaker_labels():
@@ -52,7 +56,7 @@ def test_handler_stores_transcript_and_waits_for_role_confirmation():
     seen = []
     handler = make_handler(storage, pub, lambda audio: seen.append(audio) or PAYLOAD)
     handler(JobMessage("j1", "transcription", {"media_key": "alice/j1/clip.mp4", "audio_key": "alice/j1/audio.wav"},
-                       {"owner": "alice"}))
+                       SETTINGS))
     assert seen == [b"RIFFfake"]
     stored = json.loads(storage.files["alice/j1/transcript.json"])
     assert stored[1]["speaker"] == "speaker_1" and stored[1]["start"] == 2.9
@@ -69,3 +73,33 @@ def test_error_handler_reports_reason_without_internals():
     first, second = (m.settings for _, m in pub.sent)
     assert first["reason"] == "No speech was detected"
     assert "abc123" not in second["reason"]
+
+
+def run_job(storage, pub, transcribe, job="j1", **settings):
+    storage.put(f"alice/{job}/audio.wav", b"RIFFfake")
+    msg = JobMessage(job, "transcription", {"audio_key": f"alice/{job}/audio.wav"}, {**SETTINGS, **settings})
+    make_handler(storage, pub, transcribe)(msg)
+    return pub.sent[-1][1]
+
+
+def test_same_media_again_reuses_the_transcript_without_calling_deepgram():
+    storage, pub, calls = FakeStorage(), FakePublisher(), []
+    transcribe = lambda audio: calls.append(1) or PAYLOAD
+    first = run_job(storage, pub, transcribe, "j1")
+    second = run_job(storage, pub, transcribe, "j2")
+    assert len(calls) == 1
+    assert (first.settings["transcription_cache"], first.settings["deepgram_calls"]) == ("miss", 1)
+    assert (second.settings["transcription_cache"], second.settings["deepgram_calls"]) == ("hit", 0)
+    assert storage.files["alice/j2/transcript.json"] == storage.files["alice/j1/transcript.json"]
+    assert second.storage == {"transcript_key": "alice/j2/transcript.json"}
+
+
+def test_other_owner_or_other_media_never_hits_the_cache():
+    storage, pub, calls = FakeStorage(), FakePublisher(), []
+    transcribe = lambda audio: calls.append(1) or PAYLOAD
+    run_job(storage, pub, transcribe, "j1")
+    other = JobMessage("j2", "transcription", {"audio_key": "alice/j1/audio.wav"}, {**SETTINGS, "owner": "bob"})
+    storage.put("bob/j2/transcript.json", b"")  # irrelevant; owner key differs
+    make_handler(storage, pub, transcribe)(other)
+    run_job(storage, pub, transcribe, "j3", content_hash="m2")
+    assert len(calls) == 3

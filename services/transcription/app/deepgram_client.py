@@ -15,6 +15,7 @@ class DeepgramClient:
         if not api_key:
             raise TranscriptionError("DEEPGRAM_API_KEY is not set")
         self._key, self._model = api_key, model
+        self.model = model
 
     def __call__(self, audio: bytes) -> dict:
         params = {"model": self._model, "diarize": "true", "utterances": "true",

@@ -4,6 +4,7 @@ import logging
 import os
 from dataclasses import asdict
 
+from therapy_common.cache import cache_get, transcript_cache_key
 from therapy_common.messaging import JobMessage, RabbitPublisher, make_event, run_consumer
 from therapy_common.storage import Storage
 
@@ -12,18 +13,26 @@ from .deepgram_client import DeepgramClient, TranscriptionError, turns_from_deep
 log = logging.getLogger(__name__)
 
 
-def make_handler(storage, publisher, transcribe):
+def make_handler(storage, publisher, transcribe, stt_model: str = "nova-3"):
     """`transcribe(audio_bytes) -> deepgram payload`; injected so tests need no network."""
 
     def handle(msg: JobMessage) -> None:
         job, owner = msg.job_id, msg.settings["owner"]
         publisher.publish("job.events", make_event(job, "transcription", "running"))
-        turns = turns_from_deepgram(transcribe(storage.get(msg.storage["audio_key"])))
+        cache_key = transcript_cache_key(owner, msg.settings["content_hash"], msg.settings["media_kind"],
+                                         msg.settings["excerpt_start"], msg.settings["duration"], stt_model)
+        data = cache_get(storage, cache_key)
+        hit = data is not None
+        if not hit:
+            turns = turns_from_deepgram(transcribe(storage.get(msg.storage["audio_key"])))
+            data = json.dumps([asdict(t) for t in turns]).encode()
+            storage.put(cache_key, data)
         key = f"{owner}/{job}/transcript.json"
-        storage.put(key, json.dumps([asdict(t) for t in turns]).encode())
+        storage.put(key, data)
         # Analysis is queued by the API once the owner confirms who is client and therapist.
-        publisher.publish("job.events", make_event(job, "role_confirmation", "waiting",
-                                                   storage={"transcript_key": key}))
+        publisher.publish("job.events", make_event(
+            job, "role_confirmation", "waiting", storage={"transcript_key": key},
+            transcription_cache="hit" if hit else "miss", deepgram_calls=0 if hit else 1))
 
     return handle
 
@@ -44,7 +53,7 @@ def main() -> None:
     storage.ensure_bucket()
     publisher = RabbitPublisher(url)
     client = DeepgramClient(os.getenv("DEEPGRAM_API_KEY", ""), os.getenv("DEEPGRAM_MODEL", "nova-3"))
-    run_consumer(url, "transcribe.jobs", make_handler(storage, publisher, client), make_error_handler(publisher))
+    run_consumer(url, "transcribe.jobs", make_handler(storage, publisher, client, client.model), make_error_handler(publisher))
 
 
 if __name__ == "__main__":
