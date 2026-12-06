@@ -10,6 +10,9 @@ x-service-env: &service-env
 services:
   rabbitmq:
     image: rabbitmq:3.13-management-alpine
+    # RabbitMQ keeps its data in a folder named after the host. A fixed hostname means a recreated
+    # container (docker compose down / up) finds its queues and messages again.
+    hostname: rabbitmq
     ports:
       - "5672:5672"
       - "15672:15672"   # management UI (guest / guest)
