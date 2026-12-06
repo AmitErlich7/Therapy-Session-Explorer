@@ -6,6 +6,9 @@ x-service-env: &service-env
   RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
   S3_ENDPOINT: http://seaweedfs:8333
   S3_BUCKET: therapy
+  # Traces go to New Relic over OTLP. Without a key, tracing still works but nothing is exported.
+  NEW_RELIC_LICENSE_KEY: ${NEW_RELIC_LICENSE_KEY:-}
+  NEW_RELIC_OTLP_ENDPOINT: ${NEW_RELIC_OTLP_ENDPOINT:-https://otlp.eu01.nr-data.net}
 
 services:
   rabbitmq:
