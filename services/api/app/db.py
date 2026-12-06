@@ -8,7 +8,11 @@ COLUMNS = [
     "media_kind", "stage", "status", "reason", "roles", "prompt", "transcript_key",
     "media_key", "audio_key", "result_key", "created_at", "updated_at",
     "analysis_queued_at", "analysis_started_at",
+    "transcription_cache", "analysis_cache", "deepgram_calls", "llm_calls",
 ]
+# Columns added after the first version; existing databases get them on start-up.
+ADDED_COLUMNS = {"transcription_cache": "TEXT", "analysis_cache": "TEXT",
+                 "deepgram_calls": "INTEGER", "llm_calls": "INTEGER"}
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS jobs (
@@ -19,7 +23,8 @@ CREATE TABLE IF NOT EXISTS jobs (
     reason TEXT, roles TEXT, prompt TEXT,
     transcript_key TEXT, media_key TEXT, audio_key TEXT, result_key TEXT,
     created_at REAL NOT NULL, updated_at REAL NOT NULL,
-    analysis_queued_at REAL, analysis_started_at REAL
+    analysis_queued_at REAL, analysis_started_at REAL,
+    transcription_cache TEXT, analysis_cache TEXT, deepgram_calls INTEGER, llm_calls INTEGER
 );
 CREATE INDEX IF NOT EXISTS jobs_owner ON jobs(owner);
 """
@@ -32,6 +37,11 @@ class Database:
         self._lock = threading.RLock()
         with self._lock:
             self._conn.executescript(SCHEMA)
+            have = {row["name"] for row in self._conn.execute("PRAGMA table_info(jobs)")}
+            for name, sql_type in ADDED_COLUMNS.items():
+                if name not in have:
+                    self._conn.execute(f"ALTER TABLE jobs ADD COLUMN {name} {sql_type}")
+            self._conn.commit()
 
     def create_job(self, **fields) -> None:
         now = time.time()

@@ -176,3 +176,17 @@ def test_media_item_with_roles_is_rejected_with_explanation(env):
              "source": "media", "media_kind": "clip", "roles": ROLES}
     res = submit(client, [media], files={"file_0": ("c.mp4", b"v")}).json()["results"][0]
     assert "job_id" not in res and "after transcription" in res["error"]
+
+
+def test_media_message_carries_content_hash_and_status_shows_cache_info(env):
+    import hashlib
+    client, db, store, pub = env
+    media = {"title": "Clip", "youtube_url": "https://youtu.be/x", "excerpt_start": 0, "duration": 30,
+             "source": "media", "media_kind": "clip"}
+    job_id = submit(client, [media], files={"file_0": ("c.mp4", b"video-bytes")}).json()["results"][0]["job_id"]
+    assert pub.sent[0][1].settings["content_hash"] == hashlib.sha256(b"video-bytes").hexdigest()
+    apply_event(db, JobMessage(job_id, "role_confirmation", {"transcript_key": "k"},
+                               {"status": "waiting", "transcription_cache": "hit", "deepgram_calls": 0}))
+    view = client.get(f"/jobs/{job_id}", headers=A).json()
+    assert view["cache"] == {"transcription": "hit", "analysis": None}
+    assert view["calls"] == {"deepgram": 0, "llm": None}

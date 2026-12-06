@@ -10,6 +10,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from pydantic import ValidationError
 
+from therapy_common.cache import content_hash
 from therapy_common.messaging import JobMessage
 from therapy_common.timeutil import youtube_link
 
@@ -47,6 +48,8 @@ def job_view(job: dict) -> dict:
         "status": job["status"], "reason": job["reason"], "source": job["source"],
         "analysis_queued_at": job["analysis_queued_at"],
         "analysis_started_at": job["analysis_started_at"],
+        "cache": {"transcription": job["transcription_cache"], "analysis": job["analysis_cache"]},
+        "calls": {"deepgram": job["deepgram_calls"], "llm": job["llm_calls"]},
     }
 
 
@@ -109,7 +112,8 @@ def create_app(settings: Settings, db: Database, storage, publisher) -> FastAPI:
             msg = JobMessage(job_id, "media", {"media_key": key},
                              {"owner": owner, "media_kind": item.media_kind,
                               "excerpt_start": item.excerpt_start, "duration": item.duration,
-                              "roles": item.roles, "prompt": item.prompt})
+                              "roles": item.roles, "prompt": item.prompt,
+                              "content_hash": content_hash(files[field_name])})
             queue = "media.jobs"
         else:
             key = f"{owner}/{job_id}/transcript.json"

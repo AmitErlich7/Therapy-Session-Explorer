@@ -62,3 +62,32 @@ def test_late_duplicate_event_does_not_move_job_backwards():
 
 def test_event_for_unknown_job_is_ignored():
     apply_event(make_db(), JobMessage("ghost", "media", settings={"status": "running"}))
+
+
+def test_cache_and_call_counts_are_stored_from_events():
+    db = make_db()
+    apply_event(db, JobMessage("j1", "role_confirmation", {"transcript_key": "t"},
+                               {"status": "waiting", "transcription_cache": "hit", "deepgram_calls": 0}))
+    apply_event(db, JobMessage("j1", "analysis", {"result_key": "r"},
+                               {"status": "finished", "analysis_cache": "miss", "llm_calls": 2}))
+    job = db.get_job("j1")
+    assert (job["transcription_cache"], job["deepgram_calls"]) == ("hit", 0)
+    assert (job["analysis_cache"], job["llm_calls"]) == ("miss", 2)
+
+
+def test_database_from_before_cache_columns_is_upgraded(tmp_path):
+    import sqlite3
+    path = str(tmp_path / "old.db")
+    old = sqlite3.connect(path)
+    old.executescript("""CREATE TABLE jobs (job_id TEXT PRIMARY KEY, owner TEXT NOT NULL, title TEXT NOT NULL,
+        youtube_url TEXT NOT NULL, excerpt_start REAL NOT NULL, duration REAL NOT NULL, source TEXT NOT NULL,
+        media_kind TEXT, stage TEXT NOT NULL DEFAULT 'submitted', status TEXT NOT NULL DEFAULT 'waiting',
+        reason TEXT, roles TEXT, prompt TEXT, transcript_key TEXT, media_key TEXT, audio_key TEXT, result_key TEXT,
+        created_at REAL NOT NULL, updated_at REAL NOT NULL, analysis_queued_at REAL, analysis_started_at REAL);
+        INSERT INTO jobs (job_id, owner, title, youtube_url, excerpt_start, duration, source, created_at, updated_at)
+        VALUES ('old', 'alice', 'T', 'u', 0, 1, 'transcript', 1, 1);""")
+    old.commit(); old.close()
+    db = Database(path)
+    assert db.get_job("old")["transcription_cache"] is None
+    db.update_job("old", analysis_cache="hit")
+    assert db.get_job("old")["analysis_cache"] == "hit"

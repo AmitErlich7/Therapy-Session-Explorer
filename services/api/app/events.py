@@ -32,6 +32,9 @@ def apply_event(db: Database, msg: JobMessage) -> None:
             fields[key] = msg.storage[key]
     if "started_at" in msg.settings and msg.stage == "analysis":
         fields["analysis_started_at"] = msg.settings["started_at"]
+    for key in ("transcription_cache", "analysis_cache", "deepgram_calls", "llm_calls"):
+        if key in msg.settings:
+            fields[key] = msg.settings[key]
     db.update_job(msg.job_id, **fields)
 
 
