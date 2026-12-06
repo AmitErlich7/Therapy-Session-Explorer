@@ -1,9 +1,10 @@
 """SeaweedFS access through its S3 API."""
 import os
+import time
 
 import boto3
 from botocore.config import Config
-from botocore.exceptions import ClientError
+from botocore.exceptions import BotoCoreError, ClientError
 
 
 class Storage:
@@ -20,11 +21,19 @@ class Storage:
         self._s3 = boto3.client("s3", endpoint_url=endpoint, **creds)
         self._public = boto3.client("s3", endpoint_url=public_endpoint or endpoint, **creds)
 
-    def ensure_bucket(self) -> None:
-        try:
-            self._s3.head_bucket(Bucket=self.bucket)
-        except ClientError:
-            self._s3.create_bucket(Bucket=self.bucket)
+    def ensure_bucket(self, retries: int = 30, delay: float = 2.0) -> None:
+        """Create the bucket if missing, waiting while the storage service is still starting."""
+        for attempt in range(1, retries + 1):
+            try:
+                try:
+                    self._s3.head_bucket(Bucket=self.bucket)
+                except ClientError:
+                    self._s3.create_bucket(Bucket=self.bucket)
+                return
+            except (BotoCoreError, ClientError):
+                if attempt == retries:
+                    raise
+                time.sleep(delay)
 
     def put(self, key: str, data: bytes) -> None:
         self._s3.put_object(Bucket=self.bucket, Key=key, Body=data)

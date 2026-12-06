@@ -130,6 +130,10 @@ def create_app(settings: Settings, db: Database, storage, publisher) -> FastAPI:
             return {"index": index, "title": item.title, "job_id": job_id, "error": "Queue unavailable"}
         return {"index": index, "title": item.title, "job_id": job_id}
 
+    @app.get("/health")
+    def health():
+        return {"ok": True}
+
     @app.post("/sessions")
     async def submit_sessions(request: Request, owner: str = Depends(current_owner)):
         files: dict[str, bytes] = {}

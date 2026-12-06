@@ -163,3 +163,8 @@ def test_clip_link_for_media_session_only(env):
     apply_event(db, JobMessage(mid, "media", {"media_key": f"alice/{mid}/clip.mp4"}, {"status": "finished"}))
     link = client.get(f"/sessions/{mid}/clip-link", headers=A).json()
     assert link["url"].startswith("https://store.test/") and link["expires_in"] == 300
+
+
+def test_health_needs_no_key(env):
+    client, *_ = env
+    assert client.get("/health").json() == {"ok": True}

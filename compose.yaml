@@ -1,0 +1,80 @@
+# Start everything:  docker compose up --build -d
+# First copy .env.example to .env and fill in the keys.
+name: therapy-session-explorer
+
+x-service-env: &service-env
+  RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+  S3_ENDPOINT: http://seaweedfs:8333
+  S3_BUCKET: therapy
+
+services:
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    ports:
+      - "5672:5672"
+      - "15672:15672"   # management UI (guest / guest)
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+    restart: unless-stopped
+
+  seaweedfs:
+    image: chrislusf/seaweedfs
+    command: server -s3 -filer -dir=/data
+    ports:
+      - "8333:8333"     # S3 API
+      - "8888:8888"     # filer UI
+      - "9333:9333"     # master UI
+    volumes:
+      - seaweedfs-data:/data
+    healthcheck:
+      # SeaweedFS listens on the container IP, not on localhost; check the S3 port the services use
+      test: ["CMD-SHELL", "wget -qO- http://$$(hostname -i):8333/ >/dev/null"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  api:
+    build:
+      context: .
+      dockerfile: services/api/Dockerfile
+    environment:
+      <<: *service-env
+      API_KEYS: ${API_KEYS:?Set API_KEYS in .env, e.g. alice:key1,bob:key2}
+      S3_PUBLIC_ENDPOINT: http://localhost:8333   # host that users' browsers can reach
+      CLIP_LINK_SECONDS: "300"
+      DB_PATH: /data/jobs.db
+    ports:
+      - "8000:8000"
+    volumes:
+      - api-data:/data
+    depends_on:
+      rabbitmq: {condition: service_healthy}
+      seaweedfs: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  media-worker:
+    build:
+      context: .
+      dockerfile: services/media/Dockerfile
+    environment:
+      <<: *service-env
+    depends_on:
+      rabbitmq: {condition: service_healthy}
+      seaweedfs: {condition: service_healthy}
+    restart: unless-stopped
+
+volumes:
+  rabbitmq-data:
+  seaweedfs-data:
+  api-data:
