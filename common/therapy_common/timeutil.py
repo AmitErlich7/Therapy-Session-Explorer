@@ -10,9 +10,25 @@ def parse_clock(text: str) -> float:
     return seconds
 
 
+class LinkBuilder:
+    """Playback links for one video. The URL is parsed and encoded once; each link then only
+    appends the start time, so building thousands of links costs almost nothing."""
+
+    _MARK = "\x00"
+
+    def __init__(self, url: str, excerpt_start: float):
+        parts = urlparse(url)
+        query = [(k, v) for k, v in parse_qsl(parts.query) if k != "t"]
+        query.append(("t", self._MARK))
+        template = urlunparse(parts._replace(query=urlencode(query, safe=self._MARK)))
+        self._prefix, self._suffix = template.split(self._MARK)
+        self._excerpt_start = excerpt_start
+
+    def at(self, turn_start: float) -> str:
+        """Link to the original video at the moment a turn begins."""
+        return f"{self._prefix}{int(self._excerpt_start + turn_start)}{self._suffix}"
+
+
 def youtube_link(url: str, excerpt_start: float, turn_start: float) -> str:
-    """Link to the original video at the moment a turn begins."""
-    parts = urlparse(url)
-    query = [(k, v) for k, v in parse_qsl(parts.query) if k != "t"]
-    query.append(("t", str(int(excerpt_start + turn_start))))
-    return urlunparse(parts._replace(query=urlencode(query)))
+    """Link to the original video at the moment a turn begins (one-off use)."""
+    return LinkBuilder(url, excerpt_start).at(turn_start)

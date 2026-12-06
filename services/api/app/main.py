@@ -12,7 +12,7 @@ from pydantic import ValidationError
 
 from therapy_common.cache import content_hash
 from therapy_common.messaging import JobMessage
-from therapy_common.timeutil import youtube_link
+from therapy_common.timeutil import LinkBuilder
 from therapy_common.tracing import inject_headers, start_span
 
 from .auth import resolve_owner
@@ -32,15 +32,19 @@ class Settings:
 
 def add_links(node, url: str, excerpt_start: float):
     """Add a playback link to every quote (any dict holding turn_id and start)."""
+    _add_links(node, LinkBuilder(url, excerpt_start))
+    return node
+
+
+def _add_links(node, links: LinkBuilder) -> None:
     if isinstance(node, dict):
         if "turn_id" in node and "start" in node:
-            node["link"] = youtube_link(url, excerpt_start, node["start"])
+            node["link"] = links.at(node["start"])
         for value in node.values():
-            add_links(value, url, excerpt_start)
+            _add_links(value, links)
     elif isinstance(node, list):
         for value in node:
-            add_links(value, url, excerpt_start)
-    return node
+            _add_links(value, links)
 
 
 def job_view(job: dict) -> dict:
@@ -183,8 +187,9 @@ def create_app(settings: Settings, db: Database, storage, publisher) -> FastAPI:
         if not job["transcript_key"]:
             raise HTTPException(409, "Transcript not ready yet")
         turns = json.loads(storage.get(job["transcript_key"]))
+        links = LinkBuilder(job["youtube_url"], job["excerpt_start"])
         for turn in turns:
-            turn["link"] = youtube_link(job["youtube_url"], job["excerpt_start"], turn["start"])
+            turn["link"] = links.at(turn["start"])
         return {"job_id": job_id, "title": job["title"], "turns": turns}
 
     @app.post("/sessions/{job_id}/roles")
