@@ -86,6 +86,20 @@ services:
       seaweedfs: {condition: service_healthy}
     restart: unless-stopped
 
+  analysis-worker:
+    build:
+      context: .
+      dockerfile: services/analysis/Dockerfile
+    environment:
+      <<: *service-env
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:?Set OPENROUTER_API_KEY in .env}
+      LLM_MODEL: ${LLM_MODEL:-z-ai/glm-5.3-flash}
+      LLM_MAX_CALLS: ${LLM_MAX_CALLS:-3}
+    depends_on:
+      rabbitmq: {condition: service_healthy}
+      seaweedfs: {condition: service_healthy}
+    restart: unless-stopped
+
 volumes:
   rabbitmq-data:
   seaweedfs-data:
