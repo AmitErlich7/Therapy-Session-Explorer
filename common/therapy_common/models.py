@@ -23,6 +23,7 @@ class Item:
     feeling: str  # e.g. "happy", "sad", "mixed", "unclear"
     reason: str
     turn_ids: list[str] = field(default_factory=list)
+    text: str = ""  # the question wording, for kind == "question"
 
 
 @dataclass
