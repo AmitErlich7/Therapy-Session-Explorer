@@ -18,3 +18,4 @@ venv/
 *.wav
 *.db
 data/
+.superpowers/
