@@ -6,7 +6,7 @@ import uuid
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from pydantic import ValidationError
 
@@ -19,6 +19,7 @@ from .auth import resolve_owner
 from .db import Database
 from .events import start_event_consumer
 from .schemas import ItemIn, RolesIn, check_roles
+from .topics import search_topics
 
 log = logging.getLogger(__name__)
 
@@ -217,6 +218,21 @@ def create_app(settings: Settings, db: Database, storage, publisher) -> FastAPI:
         result["session"] = {"title": job["title"], "youtube_url": job["youtube_url"],
                              "excerpt_start": job["excerpt_start"]}
         return result
+
+    @app.get("/topics")
+    def find_topic(q: str = Query(...), owner: str = Depends(current_owner)):
+        """Examples of a topic across the caller's own sessions, each with its session title."""
+        if not q.strip():
+            raise HTTPException(422, "Give a topic or word to look for, e.g. ?q=work")
+        entries, not_ready = [], 0
+        for job in db.list_jobs(owner):
+            if not job["result_key"]:
+                not_ready += 1  # analysis not finished (or failed): nothing to search yet
+                continue
+            result = add_links(json.loads(storage.get(job["result_key"])), job["youtube_url"], job["excerpt_start"])
+            entries.append((job, result))
+        return {"query": q.strip(), "sessions_searched": len(entries), "not_ready": not_ready,
+                "results": search_topics(q, entries)}
 
     @app.get("/sessions/{job_id}/clip-link")
     def clip_link(job_id: str, owner: str = Depends(current_owner)):
