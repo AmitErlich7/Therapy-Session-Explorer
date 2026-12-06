@@ -1,0 +1,29 @@
+[
+  {
+    "id": "session-1",
+    "title": "CBT first session, client with symptoms of depression (Dr Judith Johnson)",
+    "youtube_url": "https://www.youtube.com/watch?v=7LD8iC4NqXM",
+    "start": "2:12",
+    "end": "5:38",
+    "start_seconds": 132,
+    "duration_seconds": 206
+  },
+  {
+    "id": "session-2",
+    "title": "CBT first session, client with symptoms of depression - Gabriella (Dr Judith Johnson)",
+    "youtube_url": "https://www.youtube.com/watch?v=JKUFWK6iSsw",
+    "start": "6:36",
+    "end": "8:32",
+    "start_seconds": 396,
+    "duration_seconds": 116
+  },
+  {
+    "id": "session-3",
+    "title": "Explaining the Vicious Cycle of Depression, CBT demo (Centre for Clinical Interventions)",
+    "youtube_url": "https://www.youtube.com/watch?v=yk80DkmFLF8",
+    "start": "2:16",
+    "end": "4:06",
+    "start_seconds": 136,
+    "duration_seconds": 110
+  }
+]
