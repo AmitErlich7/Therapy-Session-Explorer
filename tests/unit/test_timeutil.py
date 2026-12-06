@@ -51,3 +51,13 @@ URLS = [
 def test_link_builder_matches_the_original_implementation(url, excerpt_start, turn_start):
     assert LinkBuilder(url, excerpt_start).at(turn_start) == reference_link(url, excerpt_start, turn_start)
     assert youtube_link(url, excerpt_start, turn_start) == reference_link(url, excerpt_start, turn_start)
+
+
+from therapy_common.timeutil import format_clock
+
+
+def test_format_clock_is_the_inverse_of_parse_clock():
+    assert format_clock(135) == "2:15" and format_clock(5) == "0:05" and format_clock(3723) == "1:02:03"
+    assert format_clock(59.9) == "0:59"  # whole seconds, like the playback links
+    for text in ("2:12", "0:05", "1:02:03"):
+        assert format_clock(parse_clock(text)) == text

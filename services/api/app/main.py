@@ -19,6 +19,7 @@ from .auth import resolve_owner
 from .db import Database
 from .events import start_event_consumer
 from .schemas import ItemIn, RolesIn, check_roles
+from .timeline import build_timeline
 from .topics import search_topics
 
 log = logging.getLogger(__name__)
@@ -218,6 +219,18 @@ def create_app(settings: Settings, db: Database, storage, publisher) -> FastAPI:
         result["session"] = {"title": job["title"], "youtube_url": job["youtube_url"],
                              "excerpt_start": job["excerpt_start"]}
         return result
+
+    @app.get("/sessions/{job_id}/timeline")
+    def feeling_timeline(job_id: str, owner: str = Depends(current_owner)):
+        """How the client's feelings moved through the session, with each shift marked."""
+        job = owned_job(job_id, owner)
+        if not job["result_key"]:
+            raise HTTPException(409, "Result not ready yet")
+        result = add_links(json.loads(storage.get(job["result_key"])), job["youtube_url"], job["excerpt_start"])
+        timeline = build_timeline(result, job["excerpt_start"])
+        timeline["session"] = {"job_id": job_id, "title": job["title"], "youtube_url": job["youtube_url"],
+                               "excerpt_start": job["excerpt_start"]}
+        return timeline
 
     @app.get("/topics")
     def find_topic(q: str = Query(...), owner: str = Depends(current_owner)):

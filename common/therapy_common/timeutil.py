@@ -32,3 +32,11 @@ class LinkBuilder:
 def youtube_link(url: str, excerpt_start: float, turn_start: float) -> str:
     """Link to the original video at the moment a turn begins (one-off use)."""
     return LinkBuilder(url, excerpt_start).at(turn_start)
+
+
+def format_clock(seconds: float) -> str:
+    """Whole seconds as "M:SS", or "H:MM:SS" from one hour up (inverse of parse_clock)."""
+    total = int(seconds)
+    hours, rest = divmod(total, 3600)
+    minutes, secs = divmod(rest, 60)
+    return f"{hours}:{minutes:02d}:{secs:02d}" if hours else f"{minutes}:{secs:02d}"
