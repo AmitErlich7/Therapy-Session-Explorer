@@ -1,0 +1,1 @@
+# Media worker needs no extra Python packages beyond common/requirements.txt
